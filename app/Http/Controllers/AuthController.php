@@ -38,4 +38,16 @@ class AuthController extends Controller
             'message' => 'Login successful',
         ]);
     }
+
+    /**
+     * Revoke the current access token.
+     */
+    public function logout(Request $request)
+    {
+        $request->user()->currentAccessToken()?->delete();
+
+        return response()->json([
+            'message' => 'Logged out successfully',
+        ]);
+    }
 }

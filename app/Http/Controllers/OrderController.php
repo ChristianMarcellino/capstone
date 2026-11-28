@@ -3,39 +3,31 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\Product;
 use Illuminate\Http\Request;
 use App\Http\Requests\OrderStoreRequest;
 use App\Http\Requests\OrderUpdateRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $orders = Order::with('products')->latest()
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->when($request->filled('search'), fn ($q) => $q->where(function ($q) use ($request) {
+                $q->where('customer_name', 'like', '%'.$request->string('search').'%')
+                    ->orWhere('customer_phone', 'like', '%'.$request->string('search').'%');
+            }))
+            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+
         return response()->json([
-            'data' => Order::with('orderItems.product')->get(),
+            'data' => $orders,
             'message' => 'Orders retrieved successfully',
         ]);
-    }
-
-    private function syncOrderItems(Order $order, array $items)
-    {
-        $order->orderItems()->delete();
-
-        foreach ($items as $item) {
-            $product = Product::findOrFail($item['product_id']);
-
-            $order->orderItems()->create([
-                'product_id' => $product->id,
-                'quantity' => $item['quantity'],
-                'item_price' => $product->price,
-                'item_name' => $product->name,
-            ]);
-        }
     }
 
     /**
@@ -50,9 +42,9 @@ class OrderController extends Controller
                 unset($data['order_items']);
 
                 $order = Order::create($data);
-                $this->syncOrderItems($order, $items);
+                $order->syncItems($items);
 
-                return $order->refresh()->load('orderItems.product');
+                return $order->refresh()->load('products');
             });
 
             return response()->json([
@@ -60,6 +52,8 @@ class OrderController extends Controller
                 'message' => 'Order created successfully',
             ], 201);
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
 
@@ -74,7 +68,10 @@ class OrderController extends Controller
      */
     public function show(Order $order)
     {
-        //
+        return response()->json([
+            'data' => $order->load('products'),
+            'message' => 'Order retrieved successfully',
+        ]);
     }
 
     /**
@@ -97,11 +94,13 @@ class OrderController extends Controller
                 unset($data['order_items']);
 
                 $order->update($data);
-                $this->syncOrderItems($order, $items);
+                $order->syncItems($items);
 
-                return $order->refresh()->load('orderItems.product');
+                return $order->refresh()->load('products');
             });
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
 

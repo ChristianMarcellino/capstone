@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
-use App\Models\Product;
 use Illuminate\Http\Request;
 use App\Http\Requests\EventStoreRequest;
 use App\Http\Requests\EventUpdateRequest;
@@ -14,27 +13,16 @@ class EventController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $events = Event::with('products')->latest()
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
+            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+
         return response()->json([
-            'data' => Event::with('eventItems.product')->get(),
+            'data' => $events,
             'message' => 'Events retrieved successfully',
         ]);
-    }
-
-    private function syncEventItems(Event $event, array $items)
-    {
-        $event->eventItems()->delete();
-
-        foreach ($items as $item) {
-            $product = Product::findOrFail($item['product_id']);
-
-            $event->eventItems()->create([
-                'product_id' => $product->id,
-                'item_price' => $product->price,
-                'item_name' => $product->name,
-            ]);
-        }
     }
 
     /**
@@ -49,9 +37,9 @@ class EventController extends Controller
                 unset($data['event_items']);
 
                 $event = Event::create($data);
-                $this->syncEventItems($event, $items);
+                $event->syncItems($items);
 
-                return $event->load('eventItems.product');
+                return $event->load('products');
             });
 
             return response()->json([
@@ -73,7 +61,10 @@ class EventController extends Controller
      */
     public function show(Event $event)
     {
-        //
+        return response()->json([
+            'data' => $event->load('products'),
+            'message' => 'Event retrieved successfully',
+        ]);
     }
 
     /**
@@ -96,9 +87,9 @@ class EventController extends Controller
                 unset($data['event_items']);
 
                 $event->update($data);
-                $this->syncEventItems($event, $items);
+                $event->syncItems($items);
 
-                return $event->refresh()->load('eventItems.product');
+                return $event->refresh()->load('products');
             });
 
         } catch (\Throwable $e) {

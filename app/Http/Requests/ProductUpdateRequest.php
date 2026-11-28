@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ProductUpdateRequest extends FormRequest
 {
@@ -23,12 +24,15 @@ class ProductUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            "name" => "required|string",
+            "name" => [
+                "required",
+                "string",
+                Rule::unique('products', 'name')->ignore($this->route('product')),
+            ],
             "description" => "required|string",
-            "price" => "required|integer",
-            "stock" => "required|integer",
-            "image" => "nullable|file",
-            "is_active" => "required|boolean",
+            "price" => "required|integer|min:0",
+            "stock" => "required|integer|min:0",
+            "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",
             "category_id" => "required|exists:categories,id",
         ];
     }

@@ -2,40 +2,33 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Order;
 use App\Models\WhatsappDraft;
-use App\Models\Product;
 use Illuminate\Http\Request;
 use App\Http\Requests\WhatsappDraftStoreRequest;
 use App\Http\Requests\WhatsappDraftUpdateRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class WhatsappDraftController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $drafts = WhatsappDraft::with('products')->latest()
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
+            ->when($request->filled('search'), fn ($q) => $q->where(function ($q) use ($request) {
+                $q->where('customer_name', 'like', '%'.$request->string('search').'%')
+                    ->orWhere('customer_phone', 'like', '%'.$request->string('search').'%');
+            }))
+            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+
         return response()->json([
-            'data' => WhatsappDraft::with('whatsappDraftItems.product')->get(),
+            'data' => $drafts,
             'message' => 'Whatsapp drafts retrieved successfully',
         ]);
-    }
-
-    private function syncWhatsappDraftItems(WhatsappDraft $draft, array $items)
-    {
-        $draft->whatsappDraftItems()->delete();
-
-        foreach ($items as $item) {
-            $product = Product::findOrFail($item['product_id']);
-
-            $draft->whatsappDraftItems()->create([
-                'product_id' => $product->id,
-                'quantity' => $item['quantity'],
-                'item_price' => $product->price,
-                'item_name' => $product->name,
-            ]);
-        }
     }
 
     /**
@@ -50,9 +43,9 @@ class WhatsappDraftController extends Controller
                 unset($data['whatsapp_draft_items']);
 
                 $draft = WhatsappDraft::create($data);
-                $this->syncWhatsappDraftItems($draft, $items);
+                $draft->syncItems($items);
 
-                return $draft->refresh()->load('whatsappDraftItems.product');
+                return $draft->refresh()->load('products');
             });
 
             return response()->json([
@@ -74,7 +67,10 @@ class WhatsappDraftController extends Controller
      */
     public function show(WhatsappDraft $whatsappDraft)
     {
-        //
+        return response()->json([
+            'data' => $whatsappDraft->load('products'),
+            'message' => 'Whatsapp draft retrieved successfully',
+        ]);
     }
 
     /**
@@ -91,17 +87,27 @@ class WhatsappDraftController extends Controller
     public function update(WhatsappDraftUpdateRequest $request, WhatsappDraft $whatsappDraft)
     {
         try {
-            $updatedDraft = DB::transaction(function () use ($request, $whatsappDraft) {
+            [$updatedDraft, $orderId] = DB::transaction(function () use ($request, $whatsappDraft) {
                 $data = $request->validated();
                 $items = $data['whatsapp_draft_items'];
                 unset($data['whatsapp_draft_items']);
 
                 $whatsappDraft->update($data);
-                $this->syncWhatsappDraftItems($whatsappDraft, $items);
+                $accepted = $whatsappDraft->wasChanged('status')
+                    && $whatsappDraft->status === 'accepted';
 
-                return $whatsappDraft->refresh()->load('whatsappDraftItems.product');
+                $whatsappDraft->syncItems($items);
+
+                $orderId = null;
+                if ($accepted) {
+                    $orderId = $this->convertToOrder($whatsappDraft)->id;
+                }
+
+                return [$whatsappDraft->refresh()->load('products'), $orderId];
             });
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
 
@@ -112,8 +118,33 @@ class WhatsappDraftController extends Controller
 
         return response()->json([
             'data' => $updatedDraft,
+            'order_id' => $orderId,
             'message' => 'Whatsapp draft updated successfully',
         ], 200);
+    }
+
+    private function convertToOrder(WhatsappDraft $draft): Order
+    {
+        $items = DB::table('whatsapp_draft_items')
+            ->where('whatsapp_draft_id', $draft->id)
+            ->get()
+            ->map(fn ($item) => [
+                'product_id' => $item->product_id,
+                'quantity' => $item->quantity,
+            ])
+            ->all();
+
+        $order = Order::create([
+            'customer_name' => $draft->customer_name,
+            'customer_phone' => $draft->customer_phone,
+            'notes' => $draft->notes,
+            'pickup_date' => $draft->date,
+            'status' => 'on_progress',
+        ]);
+
+        $order->syncItems($items);
+
+        return $order;
     }
 
     /**

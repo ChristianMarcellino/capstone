@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class WhatsappDraft extends Model
 {
@@ -18,23 +19,49 @@ class WhatsappDraft extends Model
     protected static function booted()
     {
         static::saving(function (WhatsappDraft $draft) {
-            $draft->total = $draft->whatsappDraftItems->sum(
-                fn ($item) => $item->quantity * $item->item_price
-            );
+            $draft->total = (int) DB::table('whatsapp_draft_items')
+                ->where('whatsapp_draft_id', $draft->id)
+                ->selectRaw('COALESCE(SUM(quantity * item_price), 0) as aggregate')
+                ->value('aggregate');
+        });
+
+        static::deleting(function (WhatsappDraft $draft) {
+            DB::table('whatsapp_draft_items')->where('whatsapp_draft_id', $draft->id)->delete();
         });
     }
 
-    public function recalculateTotal()
+    public function products()
     {
-        $this->total = $this->whatsappDraftItems()
+        return $this->belongsToMany(Product::class, 'whatsapp_draft_items')
+            ->withPivot(['quantity', 'item_price', 'item_name']);
+    }
+
+    public function syncItems(array $items): void
+    {
+        DB::table('whatsapp_draft_items')->where('whatsapp_draft_id', $this->id)->delete();
+
+        foreach ($items as $item) {
+            $product = Product::findOrFail($item['product_id']);
+
+            DB::table('whatsapp_draft_items')->insert([
+                'whatsapp_draft_id' => $this->id,
+                'product_id' => $product->id,
+                'quantity' => (int) $item['quantity'],
+                'item_price' => $product->price,
+                'item_name' => $product->name,
+            ]);
+        }
+
+        $this->recalculateTotal();
+    }
+
+    public function recalculateTotal(): void
+    {
+        $this->total = (int) DB::table('whatsapp_draft_items')
+            ->where('whatsapp_draft_id', $this->id)
             ->selectRaw('COALESCE(SUM(quantity * item_price), 0) as aggregate')
             ->value('aggregate');
 
-        $this->saveQuietly();
-    }
-
-    public function whatsappDraftItems()
-    {
-        return $this->hasMany(WhatsappDraftItem::class);
+        $this->save();
     }
 }

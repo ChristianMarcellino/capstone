@@ -9,7 +9,7 @@ use App\Http\Controllers\WhatsappDraftController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\AuthController;
 
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
 // Guest accessible
 Route::get('/products', [ProductController::class, 'index']);
@@ -20,6 +20,8 @@ Route::get('/categories/{category}', [CategoryController::class, 'show']);
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 
 // Admin only
 Route::middleware(['auth:sanctum', 'isAdmin'])->group(function () {

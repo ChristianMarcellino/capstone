@@ -15,9 +15,9 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->text('description');
-            $table->boolean('is_active');
             $table->timestamp('start_date');
             $table->timestamp('end_date');
+            $table->softDeletes();
             $table->timestamps();
         });
     }

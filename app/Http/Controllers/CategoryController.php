@@ -13,10 +13,14 @@ class CategoryController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $categories = Category::latest()
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
+            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+
         return response()->json([
-            'data' => Category::all(),
+            'data' => $categories,
             'message' => 'Categories retrieved successfully',
         ]);
     }
@@ -50,7 +54,10 @@ class CategoryController extends Controller
      */
     public function show(Category $category)
     {
-        //
+        return response()->json([
+            'data' => $category->load('products'),
+            'message' => 'Category retrieved successfully',
+        ]);
     }
 
     /**

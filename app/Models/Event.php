@@ -3,19 +3,46 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class Event extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'name',
         'description',
-        'is_active',
         'start_date',
         'end_date',
     ];
-    
-    public function eventItems()
+
+    protected static function booted()
     {
-        return $this->hasMany(EventItem::class);
+        static::deleting(function (Event $event) {
+            DB::table('event_items')->where('event_id', $event->id)->delete();
+        });
+    }
+
+    public function products()
+    {
+        return $this->belongsToMany(Product::class, 'event_items')
+            ->withPivot(['item_price', 'item_name']);
+    }
+
+    public function syncItems(array $items): void
+    {
+        DB::table('event_items')->where('event_id', $this->id)->delete();
+
+        foreach ($items as $item) {
+            $product = Product::findOrFail($item['product_id']);
+
+            DB::table('event_items')->insert([
+                'event_id' => $this->id,
+                'product_id' => $product->id,
+                'item_price' => $product->price,
+                'item_name' => $product->name,
+            ]);
+        }
     }
 }

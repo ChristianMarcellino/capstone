@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class Order extends Model
 {
@@ -18,23 +20,70 @@ class Order extends Model
     protected static function booted()
     {
         static::saving(function (Order $order) {
-            $order->total = $order->orderItems->sum(
-                fn ($item) => $item->quantity * $item->item_price
-            );
+            $order->total = (int) DB::table('order_items')
+                ->where('order_id', $order->id)
+                ->selectRaw('COALESCE(SUM(quantity * item_price), 0) as aggregate')
+                ->value('aggregate');
+        });
+
+        static::deleting(function (Order $order) {
+            $items = DB::table('order_items')->where('order_id', $order->id)->get();
+
+            foreach ($items as $item) {
+                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+            }
+
+            DB::table('order_items')->where('order_id', $order->id)->delete();
         });
     }
 
-    public function recalculateTotal()
+    public function products()
     {
-        $this->total = $this->orderItems()
+        return $this->belongsToMany(Product::class, 'order_items')
+            ->withPivot(['quantity', 'item_price', 'item_name']);
+    }
+
+    public function syncItems(array $items): void
+    {
+        $existing = DB::table('order_items')->where('order_id', $this->id)->get();
+
+        foreach ($existing as $item) {
+            Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+        }
+
+        DB::table('order_items')->where('order_id', $this->id)->delete();
+
+        foreach ($items as $item) {
+            $product = Product::whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
+            $quantity = (int) $item['quantity'];
+
+            if ($product->stock < $quantity) {
+                throw ValidationException::withMessages([
+                    'order_items' => "Insufficient stock for {$product->name}. Available: {$product->stock}",
+                ]);
+            }
+
+            $product->decrement('stock', $quantity);
+
+            DB::table('order_items')->insert([
+                'order_id' => $this->id,
+                'product_id' => $product->id,
+                'quantity' => $quantity,
+                'item_price' => $product->price,
+                'item_name' => $product->name,
+            ]);
+        }
+
+        $this->recalculateTotal();
+    }
+
+    public function recalculateTotal(): void
+    {
+        $this->total = (int) DB::table('order_items')
+            ->where('order_id', $this->id)
             ->selectRaw('COALESCE(SUM(quantity * item_price), 0) as aggregate')
             ->value('aggregate');
 
-        $this->saveQuietly();
-    }
-
-    public function orderItems()
-    {
-        return $this->hasMany(OrderItem::class);
+        $this->save();
     }
 }

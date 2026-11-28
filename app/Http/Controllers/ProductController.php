@@ -14,10 +14,15 @@ class ProductController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
+        $products = Product::with('category')->latest()
+            ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $request->integer('category_id')))
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
+            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+
         return response()->json([
-            'data' => Product::with('category')->get(),
+            'data' => $products,
             'message' => 'Products retrieved successfully',
         ]);
     }
@@ -84,7 +89,10 @@ class ProductController extends Controller
      */
     public function show(Product $product)
     {
-        //
+        return response()->json([
+            'data' => $product->load('category'),
+            'message' => 'Product retrieved successfully',
+        ]);
     }
 
     /**
