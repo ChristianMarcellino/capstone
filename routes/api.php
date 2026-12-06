@@ -18,7 +18,7 @@ Route::get('/categories/{category}', [CategoryController::class, 'show']);
 Route::get('/events', [EventController::class, 'index']);
 Route::get('/events/{event}', [EventController::class, 'show']);
 Route::get('/orders/track/{token}', [OrderController::class, 'track']);
-Route::post('/whatsapp-drafts', [WhatsappDraftController::class, 'store']);
+Route::post('/whatsapp-drafts', [WhatsappDraftController::class, 'store'])->middleware('throttle:10,1');
 
 Route::get('/user', function (Request $request) {
     return $request->user();
