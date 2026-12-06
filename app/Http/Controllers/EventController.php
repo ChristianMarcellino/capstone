@@ -15,7 +15,12 @@ class EventController extends Controller
      */
     public function index(Request $request)
     {
-        $events = Event::with('products')->latest()
+        // public route — resolve sanctum user manually; admins also see soft-deleted
+        $isAdmin = auth('sanctum')->user()?->role === 'admin';
+
+        $events = Event::with('products')
+            ->when($isAdmin, fn ($q) => $q->withTrashed())
+            ->latest()
             ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
             ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
 

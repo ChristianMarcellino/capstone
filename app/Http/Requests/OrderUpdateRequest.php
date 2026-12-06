@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class OrderUpdateRequest extends FormRequest
 {
@@ -28,9 +29,9 @@ class OrderUpdateRequest extends FormRequest
             "notes" => "nullable|string",
             "pickup_date" => "required|date",
             "status" => "required|string|in:complete,cancelled,on_progress",
-            "order_items" => "required|array",
-            "order_items.*.product_id" => "required|exists:products,id",
-            "order_items.*.quantity" => "required|integer|min:1",
+            "order_items" => "required|array|max:50",
+            "order_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],
+            "order_items.*.quantity" => "required|integer|min:1|max:999",
         ];
     }
 }

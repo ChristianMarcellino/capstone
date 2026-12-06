@@ -134,7 +134,9 @@ class WhatsappDraftController extends Controller
 
                 $orderId = null;
                 if ($accepted) {
-                    $orderId = $this->convertToOrder($draft)->id;
+                    // draft may have been accepted -> reverted -> accepted again:
+                    // reuse the existing order instead of duplicating (tracking_token is unique)
+                    $orderId = $draft->order?->id ?? $this->convertToOrder($draft)->id;
                 }
 
                 return [$draft->refresh()->load('products'), $orderId];
@@ -165,6 +167,9 @@ class WhatsappDraftController extends Controller
             ->map(fn ($item) => [
                 'product_id' => $item->product_id,
                 'quantity' => $item->quantity,
+                // carry the draft-time snapshot so order total matches what guest saw
+                'item_price' => $item->item_price,
+                'item_name' => $item->item_name,
             ])
             ->all();
 

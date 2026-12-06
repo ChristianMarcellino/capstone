@@ -34,10 +34,10 @@ class Order extends Model
         });
 
         static::deleting(function (Order $order) {
-            $items = DB::table('order_items')->where('order_id', $order->id)->get();
-
-            foreach ($items as $item) {
-                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+            // only on_progress orders still hold restorable stock:
+            // complete = fulfilled (never restock), cancelled = already released
+            if ($order->status === 'on_progress') {
+                $order->restoreItemsStock();
             }
 
             DB::table('order_items')->where('order_id', $order->id)->delete();
@@ -52,37 +52,54 @@ class Order extends Model
     public function products()
     {
         return $this->belongsToMany(Product::class, 'order_items')
-            ->withPivot(['quantity', 'item_price', 'item_name']);
+            ->withPivot(['quantity', 'item_price', 'item_name'])
+            ->withTrashed();
+    }
+
+    public function restoreItemsStock(): void
+    {
+        $items = DB::table('order_items')->where('order_id', $this->id)->get();
+
+        foreach ($items as $item) {
+            Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+        }
     }
 
     public function syncItems(array $items): void
     {
+        // cancelled orders hold no stock — skip all stock movement
+        $adjustStock = $this->status !== 'cancelled';
+
         $existing = DB::table('order_items')->where('order_id', $this->id)->get();
 
-        foreach ($existing as $item) {
-            Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+        if ($adjustStock) {
+            foreach ($existing as $item) {
+                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+            }
         }
 
         DB::table('order_items')->where('order_id', $this->id)->delete();
 
         foreach ($items as $item) {
-            $product = Product::whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
+            $product = Product::withTrashed()->whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
             $quantity = (int) $item['quantity'];
 
-            if ($product->stock < $quantity) {
-                throw ValidationException::withMessages([
-                    'order_items' => "Insufficient stock for {$product->name}. Available: {$product->stock}",
-                ]);
-            }
+            if ($adjustStock) {
+                if ($product->stock < $quantity) {
+                    throw ValidationException::withMessages([
+                        'order_items' => "Insufficient stock for {$product->name}. Available: {$product->stock}",
+                    ]);
+                }
 
-            $product->decrement('stock', $quantity);
+                $product->decrement('stock', $quantity);
+            }
 
             DB::table('order_items')->insert([
                 'order_id' => $this->id,
                 'product_id' => $product->id,
                 'quantity' => $quantity,
-                'item_price' => $product->price,
-                'item_name' => $product->name,
+                'item_price' => $item['item_price'] ?? $product->price,
+                'item_name' => $item['item_name'] ?? $product->name,
             ]);
         }
 

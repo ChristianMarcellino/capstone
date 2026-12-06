@@ -36,25 +36,39 @@ class WhatsappDraft extends Model
         });
     }
 
+    public function order()
+    {
+        return $this->hasOne(Order::class);
+    }
+
     public function products()
     {
         return $this->belongsToMany(Product::class, 'whatsapp_draft_items')
-            ->withPivot(['quantity', 'item_price', 'item_name']);
+            ->withPivot(['quantity', 'item_price', 'item_name'])
+            ->withTrashed();
     }
 
     public function syncItems(array $items): void
     {
+        // draft is a quote — keep the originally snapshotted price/name for
+        // products already on it; only new products get the current price
+        $quoted = DB::table('whatsapp_draft_items')
+            ->where('whatsapp_draft_id', $this->id)
+            ->get()
+            ->keyBy('product_id');
+
         DB::table('whatsapp_draft_items')->where('whatsapp_draft_id', $this->id)->delete();
 
         foreach ($items as $item) {
-            $product = Product::findOrFail($item['product_id']);
+            $product = Product::withTrashed()->findOrFail($item['product_id']);
+            $prev = $quoted->get($product->id);
 
             DB::table('whatsapp_draft_items')->insert([
                 'whatsapp_draft_id' => $this->id,
                 'product_id' => $product->id,
                 'quantity' => (int) $item['quantity'],
-                'item_price' => $product->price,
-                'item_name' => $product->name,
+                'item_price' => $prev->item_price ?? $product->price,
+                'item_name' => $prev->item_name ?? $product->name,
             ]);
         }
 

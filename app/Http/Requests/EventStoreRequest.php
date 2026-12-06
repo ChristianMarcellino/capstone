@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class EventStoreRequest extends FormRequest
 {
@@ -27,8 +28,8 @@ class EventStoreRequest extends FormRequest
             "description" => "required|string",
             "start_date" => "required|date",
             "end_date" => "required|date|after:start_date",
-            "event_items" => "required|array",
-            "event_items.*.product_id" => "required|exists:products,id",
+            "event_items" => "required|array|max:50",
+            "event_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],
         ];
     }
 }

@@ -132,10 +132,25 @@ class OrderController extends Controller
     public function update(OrderUpdateRequest $request, Order $order)
     {
         try {
-            $updatedOrder = DB::transaction(function () use ($request, $order) {
+            $oldStatus = $order->status;
+
+            $updatedOrder = DB::transaction(function () use ($request, $order, $oldStatus) {
                 $data = $request->validated();
                 $items = $data['order_items'];
                 unset($data['order_items']);
+                $newStatus = $data['status'];
+
+                // -> cancelled from on_progress: release stock held by current items.
+                // complete->cancelled keeps stock deducted (already fulfilled).
+                if ($newStatus === 'cancelled' && $oldStatus === 'on_progress') {
+                    $order->restoreItemsStock();
+                }
+
+                // cancelled -> active: pivot rows hold no stock anymore, clear them so
+                // syncItems doesn't "restore" them a second time before re-deducting.
+                if ($oldStatus === 'cancelled' && $newStatus !== 'cancelled') {
+                    DB::table('order_items')->where('order_id', $order->id)->delete();
+                }
 
                 $order->update($data);
                 $order->syncItems($items);

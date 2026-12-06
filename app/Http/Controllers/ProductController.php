@@ -16,7 +16,12 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
-        $products = Product::with('category')->latest()
+        // public route — resolve sanctum user manually; admins also see soft-deleted
+        $isAdmin = auth('sanctum')->user()?->role === 'admin';
+
+        $products = Product::with('category')
+            ->when($isAdmin, fn ($q) => $q->withTrashed())
+            ->latest()
             ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $request->integer('category_id')))
             ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
             ->paginate(min($request->integer('per_page', 15) ?: 15, 100));

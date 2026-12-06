@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class WhatsappDraftStoreRequest extends FormRequest
 {
@@ -29,9 +30,9 @@ class WhatsappDraftStoreRequest extends FormRequest
             "date" => "required|date",
             "status" => "nullable|string|in:pending",
             "client_token" => "nullable|string|max:64",
-            "whatsapp_draft_items" => "required|array",
-            "whatsapp_draft_items.*.product_id" => "required|exists:products,id",
-            "whatsapp_draft_items.*.quantity" => "required|integer|min:1",
+            "whatsapp_draft_items" => "required|array|max:50",
+            "whatsapp_draft_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],
+            "whatsapp_draft_items.*.quantity" => "required|integer|min:1|max:999",
         ];
     }
 }

@@ -27,7 +27,8 @@ class Event extends Model
     public function products()
     {
         return $this->belongsToMany(Product::class, 'event_items')
-            ->withPivot(['item_price', 'item_name']);
+            ->withPivot(['item_price', 'item_name'])
+            ->withTrashed();
     }
 
     public function syncItems(array $items): void
@@ -35,7 +36,7 @@ class Event extends Model
         DB::table('event_items')->where('event_id', $this->id)->delete();
 
         foreach ($items as $item) {
-            $product = Product::findOrFail($item['product_id']);
+            $product = Product::withTrashed()->findOrFail($item['product_id']);
 
             DB::table('event_items')->insert([
                 'event_id' => $this->id,
