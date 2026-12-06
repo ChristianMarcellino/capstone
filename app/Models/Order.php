@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class Order extends Model
@@ -15,10 +16,16 @@ class Order extends Model
         'pickup_date',
         'total',
         'status',
+        'tracking_token',
+        'whatsapp_draft_id',
     ];
 
     protected static function booted()
     {
+        static::creating(function (Order $order) {
+            $order->tracking_token ??= (string) Str::uuid();
+        });
+
         static::saving(function (Order $order) {
             $order->total = (int) DB::table('order_items')
                 ->where('order_id', $order->id)
@@ -35,6 +42,11 @@ class Order extends Model
 
             DB::table('order_items')->where('order_id', $order->id)->delete();
         });
+    }
+
+    public function draft()
+    {
+        return $this->belongsTo(WhatsappDraft::class, 'whatsapp_draft_id');
     }
 
     public function products()

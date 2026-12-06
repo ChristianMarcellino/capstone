@@ -24,7 +24,14 @@ return new class extends Migration
                 'expired',
                 'pending'
             ])->default('pending');
+            $table->string('client_token', 64)->unique()->nullable();
+            $table->uuid('tracking_token')->unique()->nullable();
             $table->timestamps();
+        });
+
+        // orders table exists by now — attach the FK here to respect migration order
+        Schema::table('orders', function (Blueprint $table) {
+            $table->foreign('whatsapp_draft_id')->references('id')->on('whatsapp_drafts')->nullOnDelete();
         });
     }
 
@@ -33,6 +40,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::table('orders', function (Blueprint $table) {
+            $table->dropForeign(['whatsapp_draft_id']);
+        });
+
         Schema::dropIfExists('whatsapp_drafts');
     }
 };

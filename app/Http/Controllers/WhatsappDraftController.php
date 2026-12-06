@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use App\Http\Requests\WhatsappDraftStoreRequest;
 use App\Http\Requests\WhatsappDraftUpdateRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 
 class WhatsappDraftController extends Controller
@@ -37,22 +38,52 @@ class WhatsappDraftController extends Controller
     public function store(WhatsappDraftStoreRequest $request)
     {
         try {
-            $draft = DB::transaction(function () use ($request) {
+            [$draft, $created] = DB::transaction(function () use ($request) {
                 $data = $request->validated();
                 $items = $data['whatsapp_draft_items'];
                 unset($data['whatsapp_draft_items']);
 
+                // drafts are always born pending — status changes happen via update (admin)
+                $data['status'] = 'pending';
+
+                if (!empty($data['client_token'])) {
+                    $existing = WhatsappDraft::where('client_token', $data['client_token'])->first();
+                    if ($existing) {
+                        return [$existing->load('products'), false];
+                    }
+                }
+
                 $draft = WhatsappDraft::create($data);
                 $draft->syncItems($items);
 
-                return $draft->refresh()->load('products');
+                return [$draft->refresh()->load('products'), true];
             });
 
             return response()->json([
                 'data' => $draft,
-                'message' => 'Whatsapp draft created successfully',
-            ], 201);
+                'message' => $created
+                    ? 'Whatsapp draft created successfully'
+                    : 'Whatsapp draft already exists',
+            ], $created ? 201 : 200);
 
+        } catch (QueryException $e) {
+            // unique index backstop: concurrent request with same client_token won the race
+            $token = $request->input('client_token');
+            if (($e->errorInfo[1] ?? null) === 1062 && $token) {
+                $existing = WhatsappDraft::where('client_token', $token)->first();
+                if ($existing) {
+                    return response()->json([
+                        'data' => $existing->load('products'),
+                        'message' => 'Whatsapp draft already exists',
+                    ], 200);
+                }
+            }
+
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to create whatsapp draft.',
+            ], 500);
         } catch (\Throwable $e) {
             report($e);
 
@@ -88,22 +119,25 @@ class WhatsappDraftController extends Controller
     {
         try {
             [$updatedDraft, $orderId] = DB::transaction(function () use ($request, $whatsappDraft) {
+                // lock the row: concurrent accepts queue here, then see fresh status
+                $draft = WhatsappDraft::whereKey($whatsappDraft->id)->lockForUpdate()->firstOrFail();
+
                 $data = $request->validated();
                 $items = $data['whatsapp_draft_items'];
                 unset($data['whatsapp_draft_items']);
 
-                $whatsappDraft->update($data);
-                $accepted = $whatsappDraft->wasChanged('status')
-                    && $whatsappDraft->status === 'accepted';
+                $draft->update($data);
+                $accepted = $draft->wasChanged('status')
+                    && $draft->status === 'accepted';
 
-                $whatsappDraft->syncItems($items);
+                $draft->syncItems($items);
 
                 $orderId = null;
                 if ($accepted) {
-                    $orderId = $this->convertToOrder($whatsappDraft)->id;
+                    $orderId = $this->convertToOrder($draft)->id;
                 }
 
-                return [$whatsappDraft->refresh()->load('products'), $orderId];
+                return [$draft->refresh()->load('products'), $orderId];
             });
 
         } catch (ValidationException $e) {
@@ -140,6 +174,8 @@ class WhatsappDraftController extends Controller
             'notes' => $draft->notes,
             'pickup_date' => $draft->date,
             'status' => 'on_progress',
+            'whatsapp_draft_id' => $draft->id,
+            'tracking_token' => $draft->tracking_token,
         ]);
 
         $order->syncItems($items);

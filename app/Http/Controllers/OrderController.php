@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\WhatsappDraft;
 use Illuminate\Http\Request;
 use App\Http\Requests\OrderStoreRequest;
 use App\Http\Requests\OrderUpdateRequest;
@@ -27,6 +28,49 @@ class OrderController extends Controller
         return response()->json([
             'data' => $orders,
             'message' => 'Orders retrieved successfully',
+        ]);
+    }
+
+    /**
+     * Public order tracking by unique token.
+     */
+    public function track(string $token)
+    {
+        $mapProducts = fn ($model) => $model->load('products')->products->map(fn ($p) => [
+            'name' => $p->name,
+            'quantity' => $p->pivot->quantity,
+            'item_price' => $p->pivot->item_price,
+        ])->values();
+
+        $order = Order::where('tracking_token', $token)->first();
+
+        if ($order) {
+            return response()->json([
+                'data' => [
+                    'stage' => 'order',
+                    'status' => $order->status,
+                    'pickup_date' => $order->pickup_date,
+                    'total' => $order->total,
+                    'customer_name' => $order->customer_name,
+                    'products' => $mapProducts($order),
+                ],
+                'message' => 'Order retrieved successfully',
+            ]);
+        }
+
+        // not an order yet — may be a pending/rejected/expired draft
+        $draft = WhatsappDraft::where('tracking_token', $token)->firstOrFail();
+
+        return response()->json([
+            'data' => [
+                'stage' => 'draft',
+                'status' => $draft->status,
+                'pickup_date' => $draft->date,
+                'total' => $draft->total,
+                'customer_name' => $draft->customer_name,
+                'products' => $mapProducts($draft),
+            ],
+            'message' => 'Order retrieved successfully',
         ]);
     }
 

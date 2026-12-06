@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class WhatsappDraft extends Model
 {
@@ -14,10 +15,15 @@ class WhatsappDraft extends Model
         'date',
         'total',
         'status',
+        'client_token',
     ];
 
     protected static function booted()
     {
+        static::creating(function (WhatsappDraft $draft) {
+            $draft->tracking_token ??= (string) Str::uuid();
+        });
+
         static::saving(function (WhatsappDraft $draft) {
             $draft->total = (int) DB::table('whatsapp_draft_items')
                 ->where('whatsapp_draft_id', $draft->id)

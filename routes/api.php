@@ -11,11 +11,14 @@ use App\Http\Controllers\AuthController;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
-// Guest accessible
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
 Route::get('/categories/{category}', [CategoryController::class, 'show']);
+Route::get('/events', [EventController::class, 'index']);
+Route::get('/events/{event}', [EventController::class, 'show']);
+Route::get('/orders/track/{token}', [OrderController::class, 'track']);
+Route::post('/whatsapp-drafts', [WhatsappDraftController::class, 'store']);
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -23,11 +26,10 @@ Route::get('/user', function (Request $request) {
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 
-// Admin only
 Route::middleware(['auth:sanctum', 'isAdmin'])->group(function () {
     Route::apiResource('products', ProductController::class)->except('index');
     Route::apiResource('categories', CategoryController::class)->except('index');
-    Route::apiResource('events', EventController::class);
+    Route::apiResource('events', EventController::class)->except(['index', 'show']);
     Route::apiResource('orders', OrderController::class);
-    Route::apiResource('whatsapp-drafts', WhatsappDraftController::class)->parameters(['whatsapp-drafts' => 'whatsappDraft']); //Ensuring id parameter name is consistent
+    Route::apiResource('whatsapp-drafts', WhatsappDraftController::class)->except('store')->parameters(['whatsapp-drafts' => 'whatsappDraft']); //Ensuring id parameter name is consistent
 });

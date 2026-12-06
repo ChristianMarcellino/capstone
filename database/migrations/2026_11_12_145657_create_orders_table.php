@@ -23,6 +23,8 @@ return new class extends Migration
                 'cancelled',
                 'on_progress'
             ])->default('on_progress');
+            $table->uuid('tracking_token')->unique()->nullable();
+            $table->foreignId('whatsapp_draft_id')->nullable();
             $table->timestamps();
         });
     }
