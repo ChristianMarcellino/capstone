@@ -148,12 +148,15 @@ class OrderController extends Controller
 
                 // cancelled -> active: pivot rows hold no stock anymore, clear them so
                 // syncItems doesn't "restore" them a second time before re-deducting.
+                // Keep their price/name snapshot so reactivation doesn't re-price.
+                $preserved = null;
                 if ($oldStatus === 'cancelled' && $newStatus !== 'cancelled') {
+                    $preserved = DB::table('order_items')->where('order_id', $order->id)->get()->keyBy('product_id');
                     DB::table('order_items')->where('order_id', $order->id)->delete();
                 }
 
                 $order->update($data);
-                $order->syncItems($items);
+                $order->syncItems($items, $preserved);
 
                 return $order->refresh()->load('products');
             });

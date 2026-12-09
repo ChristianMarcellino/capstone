@@ -160,10 +160,10 @@ class ProductController extends Controller
      */
     public function destroy(Product $product)
     {
-        $oldImageId = $product->image_id;
-
         try {
             DB::transaction(function () use ($product) {
+                // soft delete keeps the Cloudinary image so restore() doesn't
+                // leave the product with a dead image_url
                 $product->delete();
             });
 
@@ -175,12 +175,6 @@ class ProductController extends Controller
             ], 500);
         }
 
-        try {
-            $this->deleteCloudinaryImage($oldImageId);
-        } catch (\Throwable $e) {
-            report($e);
-        }
-
         return response()->json([
             'message' => 'Product deleted successfully',
         ], 200);
@@ -189,9 +183,9 @@ class ProductController extends Controller
     /**
      * Restore a soft-deleted product.
      */
-    public function restore($product)
+    public function restore($id)
     {
-        $product = Product::withTrashed()->findOrFail($product);
+        $product = Product::withTrashed()->findOrFail($id);
 
         if (!$product->trashed()) {
             return response()->json([

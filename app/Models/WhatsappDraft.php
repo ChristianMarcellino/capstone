@@ -60,22 +60,6 @@ class WhatsappDraft extends Model
 
         DB::table('whatsapp_draft_items')->where('whatsapp_draft_id', $this->id)->delete();
 
-        // stock check: drafts don't hold stock, but can't request more than available
-        $requested = [];
-        foreach ($items as $item) {
-            $requested[$item['product_id']] = ($requested[$item['product_id']] ?? 0) + (int) $item['quantity'];
-        }
-
-        foreach ($requested as $productId => $quantity) {
-            $product = Product::withTrashed()->findOrFail($productId);
-
-            if ($product->stock < $quantity) {
-                throw ValidationException::withMessages([
-                    'whatsapp_draft_items' => "Insufficient stock for {$product->name}. Available: {$product->stock}",
-                ]);
-            }
-        }
-
         foreach ($items as $item) {
             $product = Product::withTrashed()->findOrFail($item['product_id']);
             $prev = $quoted->get($product->id);
@@ -90,6 +74,29 @@ class WhatsappDraft extends Model
         }
 
         $this->recalculateTotal();
+    }
+
+    /**
+     * Drafts don't hold stock, but creation is rejected when requested
+     * quantities exceed what's available. Only enforced on store — updates
+     * (reject/expire/edit) must always succeed.
+     */
+    public function assertStockAvailable(array $items): void
+    {
+        $requested = [];
+        foreach ($items as $item) {
+            $requested[$item['product_id']] = ($requested[$item['product_id']] ?? 0) + (int) $item['quantity'];
+        }
+
+        foreach ($requested as $productId => $quantity) {
+            $product = Product::withTrashed()->findOrFail($productId);
+
+            if ($product->stock < $quantity) {
+                throw ValidationException::withMessages([
+                    'whatsapp_draft_items' => "Insufficient stock for {$product->name}. Available: {$product->stock}",
+                ]);
+            }
+        }
     }
 
     public function recalculateTotal(): void

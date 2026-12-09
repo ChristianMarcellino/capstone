@@ -65,13 +65,15 @@ class Order extends Model
         }
     }
 
-    public function syncItems(array $items): void
+    public function syncItems(array $items, $quoted = null): void
     {
         // cancelled orders hold no stock — skip all stock movement
         $adjustStock = $this->status !== 'cancelled';
 
         $existing = DB::table('order_items')->where('order_id', $this->id)->get();
-        $quoted = $existing->keyBy('product_id');
+        // $quoted may be supplied by the caller when pivot rows were already
+        // cleared (cancelled -> active) but their price snapshot must survive
+        $quoted ??= $existing->keyBy('product_id');
 
         if ($adjustStock) {
             foreach ($existing as $item) {

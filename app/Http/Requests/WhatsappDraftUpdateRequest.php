@@ -27,7 +27,7 @@ class WhatsappDraftUpdateRequest extends FormRequest
             "customer_name" => "required|string|max:255",
             "customer_phone" => "required|string|max:20",
             "notes" => "nullable|string|max:1000",
-            "date" => "required|date|after_or_equal:today",
+            "date" => "required|date",
             "status" => "required|string|in:accepted,rejected,expired,pending",
             "whatsapp_draft_items" => "required|array|max:50",
             "whatsapp_draft_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],

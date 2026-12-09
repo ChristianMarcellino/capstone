@@ -54,6 +54,7 @@ class WhatsappDraftController extends Controller
                 }
 
                 $draft = WhatsappDraft::create($data);
+                $draft->assertStockAvailable($items);
                 $draft->syncItems($items);
 
                 return [$draft->refresh()->load('products'), true];
