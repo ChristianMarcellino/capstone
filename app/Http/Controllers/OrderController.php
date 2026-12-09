@@ -140,9 +140,11 @@ class OrderController extends Controller
                 unset($data['order_items']);
                 $newStatus = $data['status'];
 
-                // -> cancelled from on_progress: release stock held by current items.
-                // complete->cancelled keeps stock deducted (already fulfilled).
-                if ($newStatus === 'cancelled' && $oldStatus === 'on_progress') {
+                // -> cancelled: release stock held by current items, whatever the
+                // previous status. cancelled always means "no stock held", so
+                // reactivating later deducts exactly once — no drift on
+                // complete -> cancelled -> on_progress.
+                if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
                     $order->restoreItemsStock();
                 }
 

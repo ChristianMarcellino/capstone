@@ -146,7 +146,11 @@ class ProductController extends Controller
         }
 
         if($image && $oldImageId){
-            $this->deleteCloudinaryImage($oldImageId);
+            try {
+                $this->deleteCloudinaryImage($oldImageId);
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
         
         return response()->json([
@@ -191,6 +195,13 @@ class ProductController extends Controller
             return response()->json([
                 'message' => 'Product is not deleted.',
             ], 422);
+        }
+
+        // name may have been reused by an active product while this one was deleted
+        if (Product::where('name', $product->name)->exists()) {
+            return response()->json([
+                'message' => 'Cannot restore product: another active product already uses this name.',
+            ], 409);
         }
 
         try {

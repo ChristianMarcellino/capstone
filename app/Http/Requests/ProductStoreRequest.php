@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ProductStoreRequest extends FormRequest
 {
@@ -23,8 +24,8 @@ class ProductStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            "name" => "required|string|unique:products,name",
-            "description" => "required|string",
+            "name" => ["required", "string", "max:255", Rule::unique('products', 'name')->whereNull('deleted_at')],
+            "description" => "required|string|max:5000",
             "price" => "required|integer|min:0",
             "stock" => "required|integer|min:0",
             "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",

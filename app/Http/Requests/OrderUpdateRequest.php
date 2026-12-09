@@ -23,11 +23,19 @@ class OrderUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
+        // resubmitting the stored pickup date is always allowed — otherwise
+        // every edit to an order whose pickup date passed would 422
+        $stored = $this->route('order')?->pickup_date;
+        $storedDate = $stored ? \Carbon\Carbon::parse($stored)->toDateString() : null;
+        $pickupDateRule = $this->input('pickup_date') === $storedDate
+            ? 'required|date'
+            : 'required|date|after_or_equal:today';
+
         return [
             "customer_name" => "required|string|max:255",
             "customer_phone" => "required|string|max:20",
             "notes" => "nullable|string|max:1000",
-            "pickup_date" => "required|date|after_or_equal:today",
+            "pickup_date" => $pickupDateRule,
             "status" => "required|string|in:complete,cancelled,on_progress",
             "order_items" => "required|array|max:50",
             "order_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],

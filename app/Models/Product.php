@@ -19,6 +19,9 @@ class Product extends Model
         'category_id',
     ];
 
+    // generated column backing the active-name unique index — never exposed
+    protected $hidden = ['name_active'];
+
     public function category()
     {
         return $this->belongsTo(Category::class);

@@ -27,6 +27,7 @@ class CategoryUpdateRequest extends FormRequest
             "name" => [
                 "required",
                 "string",
+                "max:255",
                 Rule::unique('categories', 'name')->ignore($this->route('category')),
             ],
         ];
