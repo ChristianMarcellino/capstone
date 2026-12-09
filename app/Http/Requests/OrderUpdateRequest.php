@@ -24,10 +24,10 @@ class OrderUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            "customer_name" => "required|string",
-            "customer_phone" => "required|string",
-            "notes" => "nullable|string",
-            "pickup_date" => "required|date",
+            "customer_name" => "required|string|max:255",
+            "customer_phone" => "required|string|max:20",
+            "notes" => "nullable|string|max:1000",
+            "pickup_date" => "required|date|after_or_equal:today",
             "status" => "required|string|in:complete,cancelled,on_progress",
             "order_items" => "required|array|max:50",
             "order_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],

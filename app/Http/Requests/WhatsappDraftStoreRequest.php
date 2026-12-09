@@ -24,10 +24,10 @@ class WhatsappDraftStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            "customer_name" => "required|string",
-            "customer_phone" => "required|string",
-            "notes" => "nullable|string",
-            "date" => "required|date",
+            "customer_name" => "required|string|max:255",
+            "customer_phone" => "required|string|max:20",
+            "notes" => "nullable|string|max:1000",
+            "date" => "required|date|after_or_equal:today",
             "status" => "nullable|string|in:pending",
             "client_token" => "nullable|string|max:64",
             "whatsapp_draft_items" => "required|array|max:50",

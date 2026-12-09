@@ -185,4 +185,35 @@ class ProductController extends Controller
             'message' => 'Product deleted successfully',
         ], 200);
     }
+
+    /**
+     * Restore a soft-deleted product.
+     */
+    public function restore($product)
+    {
+        $product = Product::withTrashed()->findOrFail($product);
+
+        if (!$product->trashed()) {
+            return response()->json([
+                'message' => 'Product is not deleted.',
+            ], 422);
+        }
+
+        try {
+            DB::transaction(function () use ($product) {
+                $product->restore();
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to restore product.',
+            ], 500);
+        }
+
+        return response()->json([
+            'data' => $product->refresh(),
+            'message' => 'Product restored successfully',
+        ], 200);
+    }
 }

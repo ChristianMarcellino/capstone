@@ -71,6 +71,7 @@ class Order extends Model
         $adjustStock = $this->status !== 'cancelled';
 
         $existing = DB::table('order_items')->where('order_id', $this->id)->get();
+        $quoted = $existing->keyBy('product_id');
 
         if ($adjustStock) {
             foreach ($existing as $item) {
@@ -83,6 +84,7 @@ class Order extends Model
         foreach ($items as $item) {
             $product = Product::withTrashed()->whereKey($item['product_id'])->lockForUpdate()->firstOrFail();
             $quantity = (int) $item['quantity'];
+            $prev = $quoted->get($product->id);
 
             if ($adjustStock) {
                 if ($product->stock < $quantity) {
@@ -98,8 +100,10 @@ class Order extends Model
                 'order_id' => $this->id,
                 'product_id' => $product->id,
                 'quantity' => $quantity,
-                'item_price' => $item['item_price'] ?? $product->price,
-                'item_name' => $item['item_name'] ?? $product->name,
+                // keep the originally quoted price/name for products already on
+                // the order; incoming overrides only apply to new lines
+                'item_price' => $prev->item_price ?? $item['item_price'] ?? $product->price,
+                'item_name' => $prev->item_name ?? $item['item_name'] ?? $product->name,
             ]);
         }
 

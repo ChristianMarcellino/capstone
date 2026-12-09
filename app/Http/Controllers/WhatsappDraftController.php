@@ -84,6 +84,8 @@ class WhatsappDraftController extends Controller
             return response()->json([
                 'message' => 'Failed to create whatsapp draft.',
             ], 500);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
 

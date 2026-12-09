@@ -98,6 +98,12 @@ class CategoryController extends Controller
      */
     public function destroy(Category $category)
     {
+        if ($category->products()->exists()) {
+            return response()->json([
+                'message' => 'Cannot delete category: it still has products. Move or delete them first.',
+            ], 422);
+        }
+
         try {
             DB::transaction(function () use ($category) {
                 $category->delete();
