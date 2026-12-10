@@ -31,6 +31,10 @@ class OrderUpdateRequest extends FormRequest
             ? 'required|date'
             : 'required|date|after_or_equal:today';
 
+        // products already on this order may be soft-deleted — they must stay
+        // editable (complete/cancel/etc). Only NEW lines require active products.
+        $existingIds = $this->route('order')?->products()->pluck('products.id')->all() ?? [];
+
         return [
             "customer_name" => "required|string|max:255",
             "customer_phone" => "required|string|max:20",
@@ -38,7 +42,12 @@ class OrderUpdateRequest extends FormRequest
             "pickup_date" => $pickupDateRule,
             "status" => "required|string|in:complete,cancelled,on_progress",
             "order_items" => "required|array|max:50",
-            "order_items.*.product_id" => ["required", Rule::exists("products", "id")->whereNull("deleted_at")],
+            "order_items.*.product_id" => [
+                "required",
+                Rule::exists("products", "id")->where(function ($q) use ($existingIds) {
+                    $q->whereNull("deleted_at")->orWhereIn("id", $existingIds);
+                }),
+            ],
             "order_items.*.quantity" => "required|integer|min:1|max:999",
         ];
     }

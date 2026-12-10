@@ -31,8 +31,8 @@ class ProductUpdateRequest extends FormRequest
                 Rule::unique('products', 'name')->whereNull('deleted_at')->ignore($this->route('product')),
             ],
             "description" => "required|string|max:5000",
-            "price" => "required|integer|min:0",
-            "stock" => "required|integer|min:0",
+            "price" => "required|integer|min:0|max:2147483647",
+            "stock" => "required|integer|min:0|max:2147483647",
             "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",
             "category_id" => "required|exists:categories,id",
         ];

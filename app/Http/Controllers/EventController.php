@@ -17,12 +17,13 @@ class EventController extends Controller
     {
         // public route — resolve sanctum user manually; admins also see soft-deleted
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
+        $search = addcslashes((string) $request->input('search', ''), '\\%_');
 
         $events = Event::with('products')
             ->when($isAdmin, fn ($q) => $q->withTrashed())
             ->latest()
-            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
-            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
+            ->paginate(max(1, min($request->integer('per_page', 15) ?: 15, 100)));
 
         return response()->json([
             'data' => $events,

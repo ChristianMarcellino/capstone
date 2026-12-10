@@ -26,8 +26,8 @@ class ProductStoreRequest extends FormRequest
         return [
             "name" => ["required", "string", "max:255", Rule::unique('products', 'name')->whereNull('deleted_at')],
             "description" => "required|string|max:5000",
-            "price" => "required|integer|min:0",
-            "stock" => "required|integer|min:0",
+            "price" => "required|integer|min:0|max:2147483647",
+            "stock" => "required|integer|min:0|max:2147483647",
             "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",
             "category_id" => "required|exists:categories,id",
         ];

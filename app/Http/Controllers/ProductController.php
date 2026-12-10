@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Http\Requests\ProductStoreRequest;
 use App\Http\Requests\ProductUpdateRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use CloudinaryLabs\CloudinaryLaravel\Facades\Cloudinary;
 
 class ProductController extends Controller
@@ -18,13 +19,14 @@ class ProductController extends Controller
     {
         // public route — resolve sanctum user manually; admins also see soft-deleted
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
+        $search = addcslashes((string) $request->input('search', ''), '\\%_');
 
         $products = Product::with('category')
             ->when($isAdmin, fn ($q) => $q->withTrashed())
             ->latest()
             ->when($request->filled('category_id'), fn ($q) => $q->where('category_id', $request->integer('category_id')))
-            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
-            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
+            ->paginate(max(1, min($request->integer('per_page', 15) ?: 15, 100)));
 
         return response()->json([
             'data' => $products,
@@ -70,6 +72,26 @@ class ProductController extends Controller
                 'message' => 'Product created successfully',
             ], 201);
 
+        } catch (QueryException $e) {
+            if ($image) {
+                try {
+                    $this->deleteCloudinaryImage($image->getPublicId());
+                } catch (\Throwable $cleanupError) {
+                    report($cleanupError);
+                }
+            }
+
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                return response()->json([
+                    'message' => 'A product with this name already exists.',
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to create product.',
+            ], 500);
         } catch (\Throwable $e) {
             report($e);
 
@@ -92,10 +114,16 @@ class ProductController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Product $product)
+    public function show($product)
     {
+        // admins can inspect soft-deleted products from the index; guests get 404
+        $isAdmin = auth('sanctum')->user()?->role === 'admin';
+        $model = $isAdmin
+            ? Product::withTrashed()->findOrFail($product)
+            : Product::findOrFail($product);
+
         return response()->json([
-            'data' => $product->load('category'),
+            'data' => $model->load('category'),
             'message' => 'Product retrieved successfully',
         ]);
     }
@@ -116,16 +144,17 @@ class ProductController extends Controller
         $image = null;
         $oldImageId = $product->image_id;
         try{
-            $newProduct = DB::transaction(function() use ($request, &$image, $product){
-                $data = $request->validated();
-                unset($data['image']);
-                if($request->hasFile('image')){
-                    $image = $request->file('image')->storeOnCloudinary('products');
-                    $url = $image->getSecurePath();
-                    $imageId = $image->getPublicId();
-                    $data['image_url'] = $url;
-                    $data['image_id'] = $imageId;
-                }
+            $data = $request->validated();
+            unset($data['image']);
+
+            // upload before the transaction — no network call inside DB::transaction
+            if($request->hasFile('image')){
+                $image = $request->file('image')->storeOnCloudinary('products');
+                $data['image_url'] = $image->getSecurePath();
+                $data['image_id'] = $image->getPublicId();
+            }
+
+            $newProduct = DB::transaction(function() use ($data, $product){
                 $product->update($data);
                 return $product->refresh();
             });
@@ -208,6 +237,19 @@ class ProductController extends Controller
             DB::transaction(function () use ($product) {
                 $product->restore();
             });
+        } catch (QueryException $e) {
+            // lost the name-conflict race — name_active unique rejected it
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                return response()->json([
+                    'message' => 'Cannot restore product: another active product already uses this name.',
+                ], 409);
+            }
+
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to restore product.',
+            ], 500);
         } catch (\Throwable $e) {
             report($e);
 

@@ -15,9 +15,11 @@ class CategoryController extends Controller
      */
     public function index(Request $request)
     {
+        $search = addcslashes((string) $request->input('search', ''), '\\%_');
+
         $categories = Category::latest()
-            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->string('search').'%'))
-            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
+            ->paginate(max(1, min($request->integer('per_page', 15) ?: 15, 100)));
 
         return response()->json([
             'data' => $categories,

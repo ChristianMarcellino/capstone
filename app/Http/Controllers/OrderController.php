@@ -17,13 +17,15 @@ class OrderController extends Controller
      */
     public function index(Request $request)
     {
+        $search = addcslashes((string) $request->input('search', ''), '\\%_');
+
         $orders = Order::with('products')->latest()
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
-            ->when($request->filled('search'), fn ($q) => $q->where(function ($q) use ($request) {
-                $q->where('customer_name', 'like', '%'.$request->string('search').'%')
-                    ->orWhere('customer_phone', 'like', '%'.$request->string('search').'%');
+            ->when($request->filled('search'), fn ($q) => $q->where(function ($q) use ($search) {
+                $q->where('customer_name', 'like', '%'.$search.'%')
+                    ->orWhere('customer_phone', 'like', '%'.$search.'%');
             }))
-            ->paginate(min($request->integer('per_page', 15) ?: 15, 100));
+            ->paginate(max(1, min($request->integer('per_page', 15) ?: 15, 100)));
 
         return response()->json([
             'data' => $orders,
@@ -132,9 +134,12 @@ class OrderController extends Controller
     public function update(OrderUpdateRequest $request, Order $order)
     {
         try {
-            $oldStatus = $order->status;
+            $updatedOrder = DB::transaction(function () use ($request, $order) {
+                // re-fetch under lock — two concurrent updates must not both
+                // see the same old status and double-restore/double-deduct stock
+                $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $oldStatus = $order->status;
 
-            $updatedOrder = DB::transaction(function () use ($request, $order, $oldStatus) {
                 $data = $request->validated();
                 $items = $data['order_items'];
                 unset($data['order_items']);
