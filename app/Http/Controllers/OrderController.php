@@ -39,7 +39,7 @@ class OrderController extends Controller
     public function track(string $token)
     {
         $mapProducts = fn ($model) => $model->load('products')->products->map(fn ($p) => [
-            'name' => $p->name,
+            'name' => $p->pivot->item_name ?? $p->name,
             'quantity' => $p->pivot->quantity,
             'item_price' => $p->pivot->item_price,
         ])->values();
@@ -145,17 +145,10 @@ class OrderController extends Controller
                 unset($data['order_items']);
                 $newStatus = $data['status'];
 
-                // -> cancelled: release stock held by current items, whatever the
-                // previous status. cancelled always means "no stock held", so
-                // reactivating later deducts exactly once — no drift on
-                // complete -> cancelled -> on_progress.
                 if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
                     $order->restoreItemsStock();
                 }
 
-                // cancelled -> active: pivot rows hold no stock anymore, clear them so
-                // syncItems doesn't "restore" them a second time before re-deducting.
-                // Keep their price/name snapshot so reactivation doesn't re-price.
                 $preserved = null;
                 if ($oldStatus === 'cancelled' && $newStatus !== 'cancelled') {
                     $preserved = DB::table('order_items')->where('order_id', $order->id)->get()->keyBy('product_id');

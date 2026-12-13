@@ -34,8 +34,6 @@ class Order extends Model
         });
 
         static::deleting(function (Order $order) {
-            // only on_progress orders still hold restorable stock:
-            // complete = fulfilled (never restock), cancelled = already released
             if ($order->status === 'on_progress') {
                 $order->restoreItemsStock();
             }
@@ -67,12 +65,9 @@ class Order extends Model
 
     public function syncItems(array $items, $quoted = null): void
     {
-        // cancelled orders hold no stock — skip all stock movement
         $adjustStock = $this->status !== 'cancelled';
 
         $existing = DB::table('order_items')->where('order_id', $this->id)->get();
-        // $quoted may be supplied by the caller when pivot rows were already
-        // cleared (cancelled -> active) but their price snapshot must survive
         $quoted ??= $existing->keyBy('product_id');
 
         if ($adjustStock) {
@@ -102,8 +97,6 @@ class Order extends Model
                 'order_id' => $this->id,
                 'product_id' => $product->id,
                 'quantity' => $quantity,
-                // keep the originally quoted price/name for products already on
-                // the order; incoming overrides only apply to new lines
                 'item_price' => $prev->item_price ?? $item['item_price'] ?? $product->price,
                 'item_name' => $prev->item_name ?? $item['item_name'] ?? $product->name,
             ]);

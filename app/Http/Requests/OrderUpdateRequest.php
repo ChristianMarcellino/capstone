@@ -24,10 +24,17 @@ class OrderUpdateRequest extends FormRequest
     public function rules(): array
     {
         // resubmitting the stored pickup date is always allowed — otherwise
-        // every edit to an order whose pickup date passed would 422
+        // every edit to an order whose pickup date passed would 422.
+        // Compare by day so datetime input formats still match.
         $stored = $this->route('order')?->pickup_date;
-        $storedDate = $stored ? \Carbon\Carbon::parse($stored)->toDateString() : null;
-        $pickupDateRule = $this->input('pickup_date') === $storedDate
+        $submitted = $this->input('pickup_date');
+        try {
+            $sameDay = $stored && $submitted
+                && \Carbon\Carbon::parse($submitted)->isSameDay(\Carbon\Carbon::parse($stored));
+        } catch (\Throwable) {
+            $sameDay = false;
+        }
+        $pickupDateRule = $sameDay
             ? 'required|date'
             : 'required|date|after_or_equal:today';
 

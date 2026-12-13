@@ -65,10 +65,16 @@ class EventController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Event $event)
+    public function show($event)
     {
+        // admins can inspect soft-deleted events from the index; guests get 404
+        $isAdmin = auth('sanctum')->user()?->role === 'admin';
+        $model = $isAdmin
+            ? Event::withTrashed()->findOrFail($event)
+            : Event::findOrFail($event);
+
         return response()->json([
-            'data' => $event->load('products'),
+            'data' => $model->load('products'),
             'message' => 'Event retrieved successfully',
         ]);
     }
@@ -132,6 +138,37 @@ class EventController extends Controller
 
         return response()->json([
             'message' => 'Event deleted successfully',
+        ], 200);
+    }
+
+    /**
+     * Restore a soft-deleted event.
+     */
+    public function restore($id)
+    {
+        $event = Event::withTrashed()->findOrFail($id);
+
+        if (!$event->trashed()) {
+            return response()->json([
+                'message' => 'Event is not deleted.',
+            ], 422);
+        }
+
+        try {
+            DB::transaction(function () use ($event) {
+                $event->restore();
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to restore event.',
+            ], 500);
+        }
+
+        return response()->json([
+            'data' => $event->refresh(),
+            'message' => 'Event restored successfully',
         ], 200);
     }
 }

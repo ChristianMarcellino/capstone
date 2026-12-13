@@ -158,6 +158,27 @@ class ProductController extends Controller
                 $product->update($data);
                 return $product->refresh();
             });
+        }catch (QueryException $e) {
+            if ($image) {
+                try {
+                    $this->deleteCloudinaryImage($image->getPublicId());
+                } catch (\Throwable $cleanupError) {
+                    report($cleanupError);
+                }
+            }
+
+            // name_active unique race — same name taken concurrently
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                return response()->json([
+                    'message' => 'A product with this name already exists.',
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'message' => 'Failed to update product.',
+            ], 500);
         }catch (\Throwable $e) {
             report($e);
 
@@ -210,6 +231,29 @@ class ProductController extends Controller
 
         return response()->json([
             'message' => 'Product deleted successfully',
+        ], 200);
+    }
+
+    /**
+     * Set absolute stock — the only way to edit stock outside of orders,
+     * so a stale product form can't overwrite order deductions.
+     */
+    public function updateStock(Request $request, $id)
+    {
+        $data = $request->validate([
+            'stock' => 'required|integer|min:0|max:2147483647',
+        ]);
+
+        $product = Product::findOrFail($id);
+
+        DB::transaction(function () use ($product, $data) {
+            Product::whereKey($product->id)->lockForUpdate()->first();
+            $product->update(['stock' => $data['stock']]);
+        });
+
+        return response()->json([
+            'data' => $product->refresh(),
+            'message' => 'Product stock updated successfully',
         ], 200);
     }
 
