@@ -23,8 +23,6 @@ class EventUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        // products already on this event may be soft-deleted — they must stay
-        // editable. Only NEW lines require active products.
         $existingIds = $this->route('event')?->products()->pluck('products.id')->all() ?? [];
 
         return [

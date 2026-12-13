@@ -6,11 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * MySQL has no partial unique indexes. A stored generated column that is
-     * NULL for soft-deleted rows lets the unique index ignore them, so a
-     * deleted product's name can be reused by an active one.
-     */
     public function up(): void
     {
         Schema::table('products', function (Blueprint $table) {

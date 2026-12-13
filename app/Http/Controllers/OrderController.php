@@ -60,7 +60,6 @@ class OrderController extends Controller
             ]);
         }
 
-        // not an order yet — may be a pending/rejected/expired draft
         $draft = WhatsappDraft::where('tracking_token', $token)->firstOrFail();
 
         return response()->json([
@@ -135,8 +134,6 @@ class OrderController extends Controller
     {
         try {
             $updatedOrder = DB::transaction(function () use ($request, $order) {
-                // re-fetch under lock — two concurrent updates must not both
-                // see the same old status and double-restore/double-deduct stock
                 $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 $oldStatus = $order->status;
 

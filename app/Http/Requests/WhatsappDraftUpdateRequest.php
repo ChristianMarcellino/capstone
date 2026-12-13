@@ -23,8 +23,6 @@ class WhatsappDraftUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        // products already on this draft may be soft-deleted — reject/expire/
-        // accept must still work. Only NEW lines require active products.
         $existingIds = $this->route('whatsappDraft')?->products()->pluck('products.id')->all() ?? [];
 
         return [

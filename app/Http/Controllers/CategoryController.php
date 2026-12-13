@@ -100,7 +100,6 @@ class CategoryController extends Controller
      */
     public function destroy(Category $category)
     {
-        // withTrashed: the FK counts soft-deleted products too
         if ($category->products()->withTrashed()->exists()) {
             return response()->json([
                 'message' => 'Cannot delete category: it still has products. Move or delete them first.',

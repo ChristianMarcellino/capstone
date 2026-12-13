@@ -51,8 +51,6 @@ class WhatsappDraft extends Model
 
     public function syncItems(array $items): void
     {
-        // draft is a quote — keep the originally snapshotted price/name for
-        // products already on it; only new products get the current price
         $quoted = DB::table('whatsapp_draft_items')
             ->where('whatsapp_draft_id', $this->id)
             ->get()
@@ -76,11 +74,6 @@ class WhatsappDraft extends Model
         $this->recalculateTotal();
     }
 
-    /**
-     * Drafts don't hold stock, but creation is rejected when requested
-     * quantities exceed what's available. Only enforced on store — updates
-     * (reject/expire/edit) must always succeed.
-     */
     public function assertStockAvailable(array $items): void
     {
         $requested = [];

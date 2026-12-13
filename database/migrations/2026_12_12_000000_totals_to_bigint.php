@@ -6,10 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * price allows up to int32 max and quantities up to 999 — int32 totals
-     * overflow. bigint gives ~9.2 quintillion headroom.
-     */
     public function up(): void
     {
         Schema::table('orders', function (Blueprint $table) {

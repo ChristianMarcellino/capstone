@@ -15,7 +15,6 @@ class EventController extends Controller
      */
     public function index(Request $request)
     {
-        // public route — resolve sanctum user manually; admins also see soft-deleted
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
         $search = addcslashes((string) $request->input('search', ''), '\\%_');
 
@@ -67,7 +66,6 @@ class EventController extends Controller
      */
     public function show($event)
     {
-        // admins can inspect soft-deleted events from the index; guests get 404
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
         $model = $isAdmin
             ? Event::withTrashed()->findOrFail($event)
@@ -141,9 +139,6 @@ class EventController extends Controller
         ], 200);
     }
 
-    /**
-     * Restore a soft-deleted event.
-     */
     public function restore($id)
     {
         $event = Event::withTrashed()->findOrFail($id);

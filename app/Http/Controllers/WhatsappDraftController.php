@@ -45,7 +45,6 @@ class WhatsappDraftController extends Controller
                 $items = $data['whatsapp_draft_items'];
                 unset($data['whatsapp_draft_items']);
 
-                // drafts are always born pending — status changes happen via update (admin)
                 $data['status'] = 'pending';
 
                 if (!empty($data['client_token'])) {
@@ -70,7 +69,6 @@ class WhatsappDraftController extends Controller
             ], $created ? 201 : 200);
 
         } catch (QueryException $e) {
-            // unique index backstop: concurrent request with same client_token won the race
             $token = $request->input('client_token');
             if (($e->errorInfo[1] ?? null) === 1062 && $token) {
                 $existing = WhatsappDraft::where('client_token', $token)->first();
@@ -124,7 +122,6 @@ class WhatsappDraftController extends Controller
     {
         try {
             [$updatedDraft, $orderId] = DB::transaction(function () use ($request, $whatsappDraft) {
-                // lock the row: concurrent accepts queue here, then see fresh status
                 $draft = WhatsappDraft::whereKey($whatsappDraft->id)->lockForUpdate()->firstOrFail();
 
                 $data = $request->validated();
@@ -139,8 +136,6 @@ class WhatsappDraftController extends Controller
 
                 $orderId = null;
                 if ($accepted) {
-                    // draft may have been accepted -> reverted -> accepted again:
-                    // reuse the existing order instead of duplicating (tracking_token is unique)
                     $orderId = $draft->order?->id ?? $this->convertToOrder($draft)->id;
                 }
 
@@ -172,7 +167,6 @@ class WhatsappDraftController extends Controller
             ->map(fn ($item) => [
                 'product_id' => $item->product_id,
                 'quantity' => $item->quantity,
-                // carry the draft-time snapshot so order total matches what guest saw
                 'item_price' => $item->item_price,
                 'item_name' => $item->item_name,
             ])

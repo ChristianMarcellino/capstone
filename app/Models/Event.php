@@ -19,7 +19,7 @@ class Event extends Model
 
     protected static function booted()
     {
-        static::deleting(function (Event $event) {
+        static::forceDeleting(function (Event $event) {
             DB::table('event_items')->where('event_id', $event->id)->delete();
         });
     }

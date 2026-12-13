@@ -32,8 +32,6 @@ class ProductUpdateRequest extends FormRequest
             ],
             "description" => "required|string|max:5000",
             "price" => "required|integer|min:0|max:2147483647",
-            // stock intentionally absent — orders change it; absolute writes
-            // here would overwrite concurrent deductions (use /stock endpoint)
             "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",
             "category_id" => "required|exists:categories,id",
         ];

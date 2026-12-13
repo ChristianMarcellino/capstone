@@ -23,9 +23,6 @@ class OrderUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        // resubmitting the stored pickup date is always allowed — otherwise
-        // every edit to an order whose pickup date passed would 422.
-        // Compare by day so datetime input formats still match.
         $stored = $this->route('order')?->pickup_date;
         $submitted = $this->input('pickup_date');
         try {
@@ -38,8 +35,6 @@ class OrderUpdateRequest extends FormRequest
             ? 'required|date'
             : 'required|date|after_or_equal:today';
 
-        // products already on this order may be soft-deleted — they must stay
-        // editable (complete/cancel/etc). Only NEW lines require active products.
         $existingIds = $this->route('order')?->products()->pluck('products.id')->all() ?? [];
 
         return [

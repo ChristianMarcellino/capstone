@@ -8,6 +8,7 @@ use App\Http\Requests\ProductStoreRequest;
 use App\Http\Requests\ProductUpdateRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
 use CloudinaryLabs\CloudinaryLaravel\Facades\Cloudinary;
 
 class ProductController extends Controller
@@ -17,7 +18,6 @@ class ProductController extends Controller
      */
     public function index(Request $request)
     {
-        // public route — resolve sanctum user manually; admins also see soft-deleted
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
         $search = addcslashes((string) $request->input('search', ''), '\\%_');
 
@@ -116,7 +116,6 @@ class ProductController extends Controller
      */
     public function show($product)
     {
-        // admins can inspect soft-deleted products from the index; guests get 404
         $isAdmin = auth('sanctum')->user()?->role === 'admin';
         $model = $isAdmin
             ? Product::withTrashed()->findOrFail($product)
@@ -147,7 +146,6 @@ class ProductController extends Controller
             $data = $request->validated();
             unset($data['image']);
 
-            // upload before the transaction — no network call inside DB::transaction
             if($request->hasFile('image')){
                 $image = $request->file('image')->storeOnCloudinary('products');
                 $data['image_url'] = $image->getSecurePath();
@@ -167,7 +165,6 @@ class ProductController extends Controller
                 }
             }
 
-            // name_active unique race — same name taken concurrently
             if (($e->errorInfo[1] ?? null) === 1062) {
                 return response()->json([
                     'message' => 'A product with this name already exists.',
@@ -216,8 +213,6 @@ class ProductController extends Controller
     {
         try {
             DB::transaction(function () use ($product) {
-                // soft delete keeps the Cloudinary image so restore() doesn't
-                // leave the product with a dead image_url
                 $product->delete();
             });
 
@@ -234,32 +229,38 @@ class ProductController extends Controller
         ], 200);
     }
 
-    /**
-     * Set absolute stock — the only way to edit stock outside of orders,
-     * so a stale product form can't overwrite order deductions.
-     */
     public function updateStock(Request $request, $id)
     {
         $data = $request->validate([
-            'stock' => 'required|integer|min:0|max:2147483647',
+            'adjustment' => 'required|integer|not_in:0',
         ]);
 
-        $product = Product::findOrFail($id);
+        try {
+            DB::transaction(function () use ($id, $data) {
+                $product = Product::whereKey($id)->lockForUpdate()->firstOrFail();
+                if ($product->stock + $data['adjustment'] < 0) {
+                    throw ValidationException::withMessages([
+                        'adjustment' => 'Adjustment would make stock negative.',
+                    ]);
+                }
+                $product->increment('stock', $data['adjustment']);
+            });
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
 
-        DB::transaction(function () use ($product, $data) {
-            Product::whereKey($product->id)->lockForUpdate()->first();
-            $product->update(['stock' => $data['stock']]);
-        });
+            return response()->json([
+                'message' => 'Failed to update product stock.',
+            ], 500);
+        }
 
         return response()->json([
-            'data' => $product->refresh(),
+            'data' => Product::findOrFail($id),
             'message' => 'Product stock updated successfully',
         ], 200);
     }
 
-    /**
-     * Restore a soft-deleted product.
-     */
     public function restore($id)
     {
         $product = Product::withTrashed()->findOrFail($id);
@@ -270,7 +271,6 @@ class ProductController extends Controller
             ], 422);
         }
 
-        // name may have been reused by an active product while this one was deleted
         if (Product::where('name', $product->name)->exists()) {
             return response()->json([
                 'message' => 'Cannot restore product: another active product already uses this name.',
@@ -282,7 +282,6 @@ class ProductController extends Controller
                 $product->restore();
             });
         } catch (QueryException $e) {
-            // lost the name-conflict race — name_active unique rejected it
             if (($e->errorInfo[1] ?? null) === 1062) {
                 return response()->json([
                     'message' => 'Cannot restore product: another active product already uses this name.',
