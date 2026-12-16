@@ -27,9 +27,12 @@ Route::get('/user', function (Request $request) {
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
 
 Route::middleware(['auth:sanctum', 'isAdmin'])->group(function () {
-    Route::apiResource('products', ProductController::class)->except('index');
-    Route::apiResource('categories', CategoryController::class)->except('index');
+    Route::apiResource('products', ProductController::class)->except(['index', 'show']);
+    Route::post('/products/{id}/restore', [ProductController::class, 'restore']);
+    Route::post('/products/{id}/stock', [ProductController::class, 'updateStock']);
+    Route::apiResource('categories', CategoryController::class)->except(['index', 'show']);
     Route::apiResource('events', EventController::class)->except(['index', 'show']);
+    Route::post('/events/{id}/restore', [EventController::class, 'restore']);
     Route::apiResource('orders', OrderController::class);
     Route::apiResource('whatsapp-drafts', WhatsappDraftController::class)->except('store')->parameters(['whatsapp-drafts' => 'whatsappDraft']); //Ensuring id parameter name is consistent
 });
