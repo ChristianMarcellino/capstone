@@ -271,28 +271,10 @@ class ProductController extends Controller
             ], 422);
         }
 
-        if (Product::where('name', $product->name)->exists()) {
-            return response()->json([
-                'message' => 'Cannot restore product: another active product already uses this name.',
-            ], 409);
-        }
-
         try {
             DB::transaction(function () use ($product) {
                 $product->restore();
             });
-        } catch (QueryException $e) {
-            if (($e->errorInfo[1] ?? null) === 1062) {
-                return response()->json([
-                    'message' => 'Cannot restore product: another active product already uses this name.',
-                ], 409);
-            }
-
-            report($e);
-
-            return response()->json([
-                'message' => 'Failed to restore product.',
-            ], 500);
         } catch (\Throwable $e) {
             report($e);
 

@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class ProductStoreRequest extends FormRequest
 {
@@ -31,5 +33,27 @@ class ProductStoreRequest extends FormRequest
             "image" => "nullable|file|mimes:jpg,jpeg,png,webp|max:2048",
             "category_id" => "required|exists:categories,id",
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            if ($validator->errors()->has('name')) {
+                return;
+            }
+
+            $name = $this->input('name');
+            if (!is_string($name) || $name === '') {
+                return;
+            }
+
+            $deleted = Product::onlyTrashed()->where('name', $name)->first();
+            if ($deleted) {
+                $validator->errors()->add(
+                    'name',
+                    "A deleted product with this name already exists. Restore it instead: POST /api/products/{$deleted->id}/restore"
+                );
+            }
+        });
     }
 }
